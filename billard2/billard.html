@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="de">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Pool Studio – 8 Ball</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: radial-gradient(ellipse at top, #243a40, #101719 70%);
+            color: #eef5f2;
+            font: 15px system-ui, sans-serif;
+            min-height: 100vh
+        }
+
+        main {
+            max-width: 1160px;
+            margin: auto;
+            padding: 24px
+        }
+
+        header,
+        .bar,
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap
+        }
+
+        h1 {
+            font-size: 30px;
+            margin: 0;
+            letter-spacing: -1px
+        }
+
+        small,
+        .hint {
+            color: #a7bab7
+        }
+
+        button,
+        select {
+            background: #263b3d;
+            color: white;
+            border: 1px solid #47605e;
+            border-radius: 10px;
+            padding: 11px 15px;
+            font: inherit;
+            cursor: pointer
+        }
+
+        button:hover {
+            background: #365653
+        }
+
+        button:disabled {
+            opacity: .4;
+            cursor: default
+        }
+
+        .primary {
+            background: #b4ed9c;
+            color: #14251b;
+            border: 0;
+            font-weight: 700
+        }
+
+        .bar {
+            margin: 22px 0 12px
+        }
+
+        .player {
+            flex: 1;
+            background: #1a292b;
+            border: 1px solid #354747;
+            border-radius: 14px;
+            padding: 13px;
+            min-width: 145px
+        }
+
+        .player.active {
+            border-color: #b4ed9c
+        }
+
+        .balls {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+            min-height: 22px
+        }
+
+        .mini {
+            border-radius: 50%;
+            width: 21px;
+            height: 21px;
+            display: grid;
+            place-items: center;
+            color: #111;
+            font-size: 10px;
+            font-weight: bold;
+            background: #eee;
+            box-shadow: inset -3px -4px 5px #0005
+        }
+
+        .mini.out {
+            opacity: .18
+        }
+
+        #status {
+            text-align: center;
+            flex: 1;
+            min-width: 150px;
+            color: #d4e5dc
+        }
+
+        canvas {
+            width: 100%;
+            display: block;
+            touch-action: none;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px #0009;
+            cursor: crosshair
+        }
+
+        .controls {
+            margin-top: 20px
+        }
+
+        .power {
+            flex: 1;
+            min-width: 180px
+        }
+
+        input {
+            width: 100%;
+            accent-color: #b4ed9c
+        }
+
+        .hint {
+            line-height: 1.6
+        }
+
+        dialog {
+            background: #203333;
+            color: white;
+            border: 1px solid #5b7871;
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 90vw;
+            text-align: center
+        }
+
+        dialog::backdrop {
+            background: #0009
+        }
+
+        @media(max-width:600px) {
+            main {
+                padding: 10px
+            }
+
+            h1 {
+                font-size: 24px
+            }
+
+            .bar {
+                gap: 6px
+            }
+
+            .player {
+                min-width: 110px;
+                padding: 8px
+            }
+
+            #status {
+                order: 3;
+                flex-basis: 100%
+            }
+
+            .mini {
+                width: 16px;
+                height: 16px;
+                font-size: 9px
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <header>
+            <div><small>POOL STUDIO / CLASSIC</small>
+                <h1>8 Ball Pool</h1>
+            </div>
+            <div><select id="mode" aria-label="Spielmodus">
+                    <option value="solo">Einzelspieler</option>
+                    <option value="duo">2 Spieler</option>
+                </select> <button id="sound">Ton an</button> <button id="reset">Neues Spiel</button></div>
+        </header>
+        <div class="bar">
+            <div class="player" id="p0"><b id="n0">Spieler 1</b>
+                <div class="balls" id="b0"></div>
+            </div>
+            <div id="status" role="status"></div>
+            <div class="player" id="p1"><b id="n1">Spieler 2</b>
+                <div class="balls" id="b1"></div>
+            </div>
+        </div><canvas id="table" width="1100" height="600" aria-label="Billardtisch"></canvas>
+        <div class="controls">
+            <div class="power"><label for="power">Stoßkraft <span id="pct">55%</span></label><input id="power"
+                    type="range" min="5" max="100" value="55"></div><button id="guide">Ziellinie an</button>
+        </div>
+        <p class="hint" id="help">Klicke oder tippe auf den Tisch: Die weiße Kugel stößt sofort in diese Richtung. Die
+            Stoßkraft stellst du mit dem Regler ein.</p>
+    </main>
+    <dialog id="end">
+        <h2 id="result"></h2>
+        <p id="detail"></p><button class="primary" id="again">Noch einmal spielen</button>
+    </dialog>
+    <script>
+        'use strict';
+        const $ = id => document.getElementById(id), cv = $('table'), c = cv.getContext('2d'), W = 1100, H = 600, R = 12, L = 66, T = 66, U = 1034, B = 534, pockets = [[L, T], [550, T], [U, T], [L, B], [550, B], [U, B]], colors = ['#f5f3e5', '#e7ba25', '#2869d9', '#d33738', '#8046b6', '#ee8125', '#168653', '#852b36', '#14171b'];
+        let balls = [], turn = 0, groups = [null, null], running = false, placing = false, over = false, aim = 0, shots = 0, shot = null, mode = 'solo', guide = true, sound = true, audio, drag = null, charging = null, notice = '', acc = 0, last = 0;
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), group = n => n === 8 || n === 0 ? null : n < 8 ? 'solid' : 'stripe', alive = () => balls.filter(b => !b.out), cue = () => balls[0], left = g => balls.filter(b => !b.out && group(b.n) === g).length;
+        function ball(n, x, y) { return { n, x, y, vx: 0, vy: 0, out: false, q: [0, 0, 0, 1] } }
+        function reset() { mode = $('mode').value; balls = [ball(0, 300, 300)]; let ns = [1, 10, 2, 11, 8, 3, 4, 12, 5, 13, 14, 6, 9, 15, 7]; let k = 0; for (let i = 0; i < 5; i++)for (let j = 0; j <= i; j++)balls.push(ball(ns[k++], 755 + i * (Math.sqrt(3) * R + .45), 300 + (2 * j - i) * (R + .25))); turn = 0; groups = [null, null]; running = placing = over = false; drag = charging = null; aim = 0; shots = 0; notice = 'Anstoß – viel Erfolg!'; $('end').close(); update() }
+        function update() { for (let i = 0; i < 2; i++) { let g = mode === 'solo' ? (i === 0 ? 'solid' : 'stripe') : groups[i]; $('p' + i).classList.toggle('active', mode === 'solo' ? i === 0 : turn === i); $('n' + i).textContent = mode === 'solo' ? (i === 0 ? 'Volle' : 'Halbe') : `Spieler ${i + 1} · ${g === 'solid' ? 'Volle' : g === 'stripe' ? 'Halbe' : 'Offen'}`; let nums = g === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : g === 'stripe' ? [9, 10, 11, 12, 13, 14, 15] : []; $('b' + i).replaceChildren(...nums.map(n => { let e = document.createElement('span'); e.className = 'mini' + (balls.find(b => b.n === n).out ? ' out' : ''); e.style.background = colors[n > 8 ? n - 8 : n]; e.textContent = n; return e })) } $('status').textContent = notice + ' · ' + shots + ' Stöße'; }
+        function tone(freq, vol = .07, dur = .07) { if (!sound) return; try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); let o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = freq; o.type = 'sine'; g.gain.setValueAtTime(vol, audio.currentTime); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + dur); o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + dur) } catch { } }
+        function shoot() { if (running || placing || over) return; let p = + $('power').value / 100; cue().vx = Math.cos(aim) * p * 1050; cue().vy = Math.sin(aim) * p * 1050; shot = { first: null, potted: [], rail: false, remaining: mode === 'solo' ? left('solid') + left('stripe') : groups[turn] ? left(groups[turn]) : 14 }; running = true; shots++; notice = 'Kugeln rollen …'; tone(185, .1); update() }
+        function roll(b, dx, dy) { let d = Math.hypot(dx, dy); if (!d) return; let s = Math.sin(d / (2 * R)), a = dy / d * s, f = -dx / d * s, h = 0, w = Math.cos(d / (2 * R)), [x, y, z, t] = b.q; b.q = [w * x + a * t + f * z - h * y, w * y - a * z + f * t + h * x, w * z + a * y - f * x + h * t, w * t - a * x - f * y - h * z]; }
+        function pocket(b) { b.out = true; b.vx = b.vy = 0; shot.potted.push(b.n); tone(95, .12, .17) }
+        function step(dt) {
+            for (let b of alive()) { let dx = b.vx * dt, dy = b.vy * dt; b.x += dx; b.y += dy; roll(b, dx, dy); let v = Math.hypot(b.vx, b.vy), nv = Math.max(0, v - 115 * dt); if (nv < 3) nv = 0; if (v) { b.vx *= nv / v; b.vy *= nv / v } if (pockets.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 25)) { pocket(b); continue } let hit = false; if (b.x < L + R) { b.x = L + R; b.vx = Math.abs(b.vx) * .82; hit = true } if (b.x > U - R) { b.x = U - R; b.vx = -Math.abs(b.vx) * .82; hit = true } if (b.y < T + R) { b.y = T + R; b.vy = Math.abs(b.vy) * .82; hit = true } if (b.y > B - R) { b.y = B - R; b.vy = -Math.abs(b.vy) * .82; hit = true } if (hit && shot.first !== null) shot.rail = true; }
+            let a = alive(); for (let i = 0; i < a.length; i++)for (let j = i + 1; j < a.length; j++) { let p = a[i], q = a[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d >= 2 * R) continue; let nx = d ? dx / d : 1, ny = d ? dy / d : 0, sep = (2 * R - d) / 2 + .005; p.x -= nx * sep; p.y -= ny * sep; q.x += nx * sep; q.y += ny * sep; let v = (p.vx - q.vx) * nx + (p.vy - q.vy) * ny; if (v > 0) { if (shot.first === null && (p.n === 0 || q.n === 0)) shot.first = p.n || q.n; let impulse = v * .985; p.vx -= impulse * nx; p.vy -= impulse * ny; q.vx += impulse * nx; q.vy += impulse * ny; if (v > 75) tone(420 + v * .3, Math.min(.045, v / 10000), .035) } }
+        }
+        function finish() {
+            running = false; let scratch = shot.potted.includes(0), eight = shot.potted.includes(8), g = groups[turn], legal = shot.first !== null && (mode === 'solo' || (g ? shot.remaining === 0 ? shot.first === 8 : group(shot.first) === g : shot.first !== 8)) && (shot.rail || shot.potted.some(n => n !== 0)), foul = scratch || !legal;
+            if (eight) { let win = !foul && shot.remaining === 0; over = true; $('result').textContent = mode === 'solo' ? (win ? 'Gewonnen!' : 'Verloren!') : `Spieler ${win ? turn + 1 : 2 - turn} gewinnt!`; $('detail').textContent = win ? 'Die schwarze 8 wurde korrekt versenkt.' : 'Die schwarze 8 wurde zu früh oder mit Foul versenkt.'; notice = $('result').textContent; $('end').showModal(); update(); return }
+            if (mode === 'duo') { if (!foul && !g) { let n = shot.potted.find(n => group(n)); if (n) { groups[turn] = group(n); groups[1 - turn] = group(n) === 'solid' ? 'stripe' : 'solid'; g = groups[turn] } } if (foul || !shot.potted.some(n => g && group(n) === g)) turn = 1 - turn; }
+            if (foul) { placing = true; cue().out = true; notice = 'Foul – weiße Kugel neu platzieren' } else notice = mode === 'solo' ? 'Weiter spielen' : `Spieler ${turn + 1} ist dran`; update()
+        }
+        function valid(x, y) { return x > L + R && x < U - R && y > T + R && y < B - R && !pockets.some(([a, b]) => Math.hypot(x - a, y - b) < 36) && alive().every(b => Math.hypot(x - b.x, y - b.y) > 2 * R + .5) }
+        let pointer = { x: 300, y: 300 }; function pos(e) { let r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height } }
+        cv.addEventListener('pointermove', e => { pointer = pos(e); if (running || over || placing) return; aim = Math.atan2(pointer.y - cue().y, pointer.x - cue().x) });
+        cv.addEventListener('pointerdown', e => { if (running || over || e.button !== 0) return; pointer = pos(e); if (placing) { if (valid(pointer.x, pointer.y)) { Object.assign(cue(), pointer, { out: false, vx: 0, vy: 0 }); placing = false; notice = 'Kugel platziert'; update() } return } if (Math.hypot(pointer.x - cue().x, pointer.y - cue().y) < R) return; aim = Math.atan2(pointer.y - cue().y, pointer.x - cue().x); shoot() });
+        function setPower(v) { $('power').value = Math.round(v); $('pct').textContent = $('power').value + '%' } $('power').oninput = () => setPower(+$('power').value); $('reset').onclick = reset; $('again').onclick = reset; $('mode').onchange = reset; $('guide').onclick = () => { $('guide').textContent = 'Ziellinie ' + ((guide = !guide) ? 'an' : 'aus') }; $('sound').onclick = () => { $('sound').textContent = 'Ton ' + ((sound = !sound) ? 'an' : 'aus') }; document.addEventListener('keydown', e => { if (e.target.matches('button,input,select') || over) return; if (e.code === 'Space') { e.preventDefault(); if (!running && !placing && charging === null) charging = performance.now() } if (e.code === 'Enter') shoot() }); document.addEventListener('keyup', e => { if (e.code === 'Space' && charging !== null) { charging = null; shoot() } }); window.addEventListener('blur', () => { charging = null; drag = null });
+        // Software-3D: surface normals on a sphere, quaternion rotation and per-pixel lighting.
+        const N = 48, samples = []; for (let y = 0; y < N; y++)for (let x = 0; x < N; x++) { let a = (x + .5 - N / 2) / (N / 2), b = (y + .5 - N / 2) / (N / 2), r = a * a + b * b; if (r <= 1) { let z = Math.sqrt(1 - r), diff = Math.max(0, -.45 * a - .55 * b + .704 * z), spec = Math.pow(Math.max(0, -.25 * a - .32 * b + .913 * z), 42); samples.push([4 * (y * N + x), a, b, z, .28 + .72 * diff, spec]) } }
+        const sprites = Array.from({ length: 16 }, () => { let canvas = document.createElement('canvas'); canvas.width = canvas.height = N; let ctx = canvas.getContext('2d'); return { canvas, ctx, data: ctx.createImageData(N, N) } }); const rgb = colors.map(s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)));
+        function sphere(b) { let { canvas, ctx, data } = sprites[b.n], p = data.data, [qx, qy, qz, qw] = b.q; let ax = 2 * (qx * qy + qw * qz), ay = 1 - 2 * (qx * qx + qz * qz), az = 2 * (qy * qz - qw * qx); let base = rgb[b.n > 8 ? b.n - 8 : b.n]; for (let [i, x, y, z, l, h] of samples) { let stripe = Math.abs(ax * x + ay * y + az * z) < .52, col = b.n > 8 && !stripe ? rgb[0] : base; for (let k = 0; k < 3; k++)p[i + k] = Math.min(255, col[k] * l + 220 * h); p[i + 3] = 255 } ctx.putImageData(data, 0, 0); c.drawImage(canvas, b.x - R, b.y - R, 2 * R, 2 * R); if (b.n) { c.fillStyle = '#f8f6e8'; c.beginPath(); c.arc(b.x, b.y, 5.6, 0, 7); c.fill(); c.fillStyle = '#172023'; c.font = 'bold 8px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.n, b.x, b.y + .3) } }
+        function round(x, y, w, h, r, fill) { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill() }
+        const bg = document.createElement('canvas'); bg.width = W; bg.height = H; function table() { let wood = c.createLinearGradient(0, 0, 0, H); wood.addColorStop(0, '#a16a38'); wood.addColorStop(.15, '#57301e'); wood.addColorStop(.85, '#432518'); wood.addColorStop(1, '#a16a38'); round(6, 6, W - 12, H - 12, 44, '#1a1614'); round(16, 16, W - 32, H - 32, 35, wood); for (let i = 0; i < 18; i++) { c.strokeStyle = `rgba(240,170,95,${.025 + i % 3 * .012})`; c.beginPath(); c.roundRect(20 + i * .9, 20 + i * .9, W - 40 - i * 1.8, H - 40 - i * 1.8, 31); c.stroke() } round(47, 47, W - 94, H - 94, 17, '#123b2d'); let felt = c.createRadialGradient(550, 250, 20, 550, 300, 610); felt.addColorStop(0, '#267f59'); felt.addColorStop(1, '#125039'); round(L, T, U - L, B - T, 5, felt); let seed = 17; for (let i = 0; i < 17000; i++) { seed = (seed * 16807) % 2147483647; let x = L + seed / 2147483647 * (U - L); seed = (seed * 16807) % 2147483647; let y = T + seed / 2147483647 * (B - T); c.fillStyle = i % 2 ? '#ffffff08' : '#0000000a'; c.fillRect(x, y, 1, 1) } function rail(x, y, w, h) { round(x, y, w, h, 4, '#174735'); round(x + 2, y + 2, w - 4, h - 4, 3, '#28694c') } rail(94, 47, 431, 19); rail(575, 47, 431, 19); rail(94, B, 431, 19); rail(575, B, 431, 19); rail(47, 94, 19, 412); rail(U, 94, 19, 412); for (let [x, y] of pockets) { c.beginPath(); c.arc(x, y, 30, 0, 7); c.fillStyle = '#33271e'; c.fill(); let g = c.createRadialGradient(x - 5, y - 7, 1, x, y, 27); g.addColorStop(0, '#080c0b'); g.addColorStop(.8, '#080a09'); g.addColorStop(1, '#22231b'); c.beginPath(); c.arc(x, y, 25, 0, 7); c.fillStyle = g; c.fill() } for (let x of [187, 308, 429, 671, 792, 913]) for (let y of [32, 568]) { c.fillStyle = '#e7d4a9'; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 4, y); c.lineTo(x, y + 4); c.lineTo(x - 4, y); c.fill() } for (let x of [32, 1068]) for (let y of [183, 300, 417]) { c.fillStyle = '#e7d4a9'; c.fillRect(x - 2, y - 2, 4, 4) } c.strokeStyle = '#ffffff18'; c.beginPath(); c.moveTo(300, T); c.lineTo(300, B); c.stroke(); c.fillStyle = '#ffffff55'; c.beginPath(); c.arc(755, 300, 2, 0, 7); c.fill(); bg.getContext('2d').drawImage(cv, 0, 0) }
+
+        function draw() {
+            c.clearRect(0, 0, W, H);
+            c.drawImage(bg, 0, 0);
+
+            // Schatten der Billardkugeln
+            for (let b of alive()) {
+                let g = c.createRadialGradient(
+                    b.x + 3, b.y + 5, 2,
+                    b.x + 3, b.y + 5, 19
+                );
+
+                g.addColorStop(0, "#0009");
+                g.addColorStop(1, "#0000");
+
+                c.fillStyle = g;
+                c.fillRect(b.x - 20, b.y - 20, 44, 44);
+            }
+
+            if (!running && !placing && !over) {
+                let b = cue();
+
+                let dx = Math.cos(aim);
+                let dy = Math.sin(aim);
+
+                let dist = 2000;
+                let target = null;
+
+                // Kollision mit anderen Kugeln berechnen
+                for (let q of alive()) {
+                    if (q === b) continue;
+
+                    let x = q.x - b.x;
+                    let y = q.y - b.y;
+
+                    let t = x * dx + y * dy;
+                    let per = x * x + y * y - t * t;
+
+                    if (t > 0 && per < 4 * R * R) {
+                        let d = t - Math.sqrt(
+                            Math.max(0, 4 * R * R - per)
+                        );
+
+                        if (d >= 0 && d < dist) {
+                            dist = d;
+                            target = q;
+                        }
+                    }
+                }
+
+                // Kollision mit den Banden berechnen
+                let walls = [
+                    (L + R - b.x) / dx,
+                    (U - R - b.x) / dx,
+                    (T + R - b.y) / dy,
+                    (B - R - b.y) / dy
+                ];
+
+                for (let t of walls) {
+                    if (Number.isFinite(t) && t >= 0 && t < dist) {
+                        dist = t;
+                        target = null;
+                    }
+                }
+
+                // Position der weißen Kugel beim Zusammenstoß
+                let hitX = b.x + dx * dist;
+                let hitY = b.y + dy * dist;
+
+                // Neue, klare Ziellinie
+                if (guide) {
+                    c.save();
+
+                    c.setLineDash([]);
+                    c.strokeStyle = "#ffffff";
+                    c.lineWidth = 2.5;
+                    c.lineCap = "round";
+                    c.lineJoin = "round";
+                    c.globalAlpha = 1;
+
+                    // Schatten für besseren Kontrast
+                    c.shadowColor = "rgba(0, 0, 0, 0.4)";
+                    c.shadowBlur = 3;
+
+                    // Durchgehende weiße Ziellinie
+                    c.beginPath();
+                    c.moveTo(
+                        b.x + dx * R,
+                        b.y + dy * R
+                    );
+                    c.lineTo(hitX, hitY);
+                    c.stroke();
+
+                    // Kreis am Kollisionspunkt
+                    c.beginPath();
+                    c.arc(hitX, hitY, R, 0, Math.PI * 2);
+                    c.stroke();
+
+                    // Bewegungsrichtung der getroffenen Kugel
+                    if (target) {
+                        let angle = Math.atan2(
+                            target.y - hitY,
+                            target.x - hitX
+                        );
+
+                        let tx = Math.cos(angle);
+                        let ty = Math.sin(angle);
+
+                        c.lineWidth = 2;
+                        c.strokeStyle = "#ffffff";
+
+                        c.beginPath();
+                        c.moveTo(
+                            target.x + tx * R,
+                            target.y + ty * R
+                        );
+                        c.lineTo(
+                            target.x + tx * 90,
+                            target.y + ty * 90
+                        );
+                        c.stroke();
+                    }
+
+                    c.restore();
+                }
+
+                // Queue zeichnen
+                c.save();
+
+                c.translate(b.x, b.y);
+                c.rotate(aim);
+
+                let pull = 18 + Number($("power").value) * 0.35;
+
+                let g = c.createLinearGradient(0, -6, 0, 6);
+
+                g.addColorStop(0, "#5e381b");
+                g.addColorStop(0.45, "#f3d9a1");
+                g.addColorStop(1, "#805020");
+
+                round(-pull - 285, -5, 285, 10, 4, g);
+
+                round(
+                    -pull - 285, -5,
+                    90, 10, 3,
+                    "#34261f"
+                );
+
+                round(
+                    -pull - 8, -4,
+                    8, 8, 2,
+                    "#dcd6bc"
+                );
+
+                round(
+                    -pull - 2, -4,
+                    3, 8, 1,
+                    "#70a4ad"
+                );
+
+                c.restore();
+            }
+
+            // Selbst erstellte 3D-Kugeln zeichnen
+            for (let b of alive()) {
+                sphere(b);
+            }
+
+            // Weiße Kugel nach einem Foul platzieren
+            if (placing) {
+                c.save();
+
+                c.globalAlpha = 0.6;
+
+                c.fillStyle = valid(pointer.x, pointer.y)
+                    ? "#ffffff"
+                    : "#ef5555";
+
+                c.beginPath();
+                c.arc(
+                    pointer.x,
+                    pointer.y,
+                    R,
+                    0,
+                    Math.PI * 2
+                );
+                c.fill();
+
+                c.restore();
+            }
+        }
+        function frame(t) { let dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (charging !== null) setPower(5 + 95 * Math.min(1, (t - charging) / 1400)); if (running) { acc += dt; while (acc >= 1 / 240) { step(1 / 240); acc -= 1 / 240 } if (alive().every(b => !b.vx && !b.vy)) { acc = 0; finish() } } draw(); requestAnimationFrame(frame) } table(); reset(); requestAnimationFrame(frame);
+    </script>
+</body>
+
+</html>
