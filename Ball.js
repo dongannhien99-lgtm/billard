@@ -1,5 +1,7 @@
 import { canvas, ctx, margin } from "./canvas.js";
-import { sub, dotProduct, norm, scale, add } from "./math.js";
+import { 
+    sub, dotProduct, scale, add, distance 
+} from "./math.js";
 
 export class Ball {
     constructor({ pos, color, vel }) {
@@ -65,10 +67,12 @@ export class Ball {
     collideWithBalls(balls) {
         balls.forEach(ball => {
             if (this == ball) return;
+            const dist = distance(this.pos, ball.pos);
+            if(dist > this.size + ball.size) return;
             const x_d = sub(ball.pos, this.pos);
             const v_d = sub(this.vel, ball.vel);
-            const w = (
-                1 / Math.pow(norm(x_d),2) * dotProduct(x_d, v_d),
+            const w = scale(
+                1 / Math.pow(norm(x_d), 2) * dotProduct(x_d, v_d),
                 x_d
             );
             this.vel = sub(this.vel, w);
