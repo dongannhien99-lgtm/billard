@@ -9,8 +9,8 @@ export function add(v, w) {
 // subtraction of two vectors
 export function sub(v, w) {
     return {
-        x: v.x + w.x,
-        y: v.y + w.y
+        x: v.x - w.x,
+        y: v.y - w.y
     };
 }
 

@@ -1,6 +1,6 @@
 import { ctx, canvasNorm } from "./canvas.js";
 import { mouse } from "./mouse.js";
-import { scale, sub, normalize } from "./math.js";
+import { scale, sub, normalize, limit } from "./math.js";
 
 export class Controller {
     constructor(ball) {
@@ -8,6 +8,7 @@ export class Controller {
         this.vector = { x: 0, y: 0 };
         this.addControl();
         this.active = true;
+        this.maxLength = 300;
     }
 
     addControl() {
@@ -20,7 +21,10 @@ export class Controller {
     }
 
     update() {
-        this.vector = sub(mouse, this.ball.pos);
+        this.vector = limit(
+            this.maxLength, 
+            sub(mouse, this.ball.pos)
+        );
     }
 
     draw() {

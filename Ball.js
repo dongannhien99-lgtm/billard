@@ -1,4 +1,5 @@
 import { canvas, ctx, margin } from "./canvas.js";
+import { sub, dotProduct, norm, scale, add } from "./math.js";
 
 export class Ball {
     constructor({ pos, color, vel }) {
@@ -10,7 +11,7 @@ export class Ball {
     }
 
     get idle() {
-        return this.vel.x === 0 &&  this.vel.y == 0;
+        return this.vel.x === 0 && this.vel.y == 0;
     }
 
     draw() {
@@ -21,12 +22,13 @@ export class Ball {
         ctx.closePath();
     }
 
-    update() {
+    update(balls) {
         this.pos.x += this.vel.x;
         this.pos.y += this.vel.y;
         this.vel.x *= this.friction;
         this.vel.y *= this.friction;
         this.bounceOfWalls();
+        this.collideWithBalls(balls);
         this.handleTinyVelocities();
     }
 
@@ -58,5 +60,19 @@ export class Ball {
         if (Math.abs(this.vel.y) < threshold) {
             this.vel.y = 0;
         }
+    }
+
+    collideWithBalls(balls) {
+        balls.forEach(ball => {
+            if (this == ball) return;
+            const x_d = sub(ball.pos, this.pos);
+            const v_d = sub(this.vel, ball.vel);
+            const w = (
+                1 / Math.pow(norm(x_d),2) * dotProduct(x_d, v_d),
+                x_d
+            );
+            this.vel = sub(this.vel, w);
+            ball.vel = add(ball.vel, w);
+        });
     }
 }
